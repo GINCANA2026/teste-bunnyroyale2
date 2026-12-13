@@ -1473,6 +1473,7 @@ html body.touch #bBag{top:calc(42px + var(--st,0px))}
 #config .sr .sr-b{background:rgba(138,77,255,.25);color:#fff;border-radius:5px;box-shadow:inset 0 0 0 1px rgba(166,110,255,.6)}
 #config .cg-apply{position:absolute;right:34px;bottom:22px;z-index:3;padding:12px 40px;cursor:pointer;font:900 clamp(16px,3.2vh,22px) Arial;letter-spacing:1.5px;color:#fff;background:linear-gradient(90deg,#4a1ab0,#7a2cff,#4a1ab0);box-shadow:inset 0 0 0 2px #b66bff,0 0 16px rgba(138,77,255,.7);clip-path:polygon(16px 0,100% 0,calc(100% - 16px) 100%,0 100%)}
 #config:has(.mc-head) .cg-apply{display:none}
+@media (max-height:520px){#config .cg-hd{padding:4px 14px;font-size:20px}#config .cg-x{top:3px;width:38px;height:32px}#config .cg-side{margin:6px 0 6px 8px}#config .cg-tab{padding:7px 12px;font-size:13px;gap:10px}#config .cg-tab i{font-size:1.1em}#config .cg-main{margin:6px 8px 6px 8px;padding:8px 16px 56px}#config .cg-sec{margin:2px 0 6px;padding-bottom:6px;font-size:20px}#config .cg-sec small{font-size:11px}#config .cg-row{padding:6px 10px}#config .cg-rl i{width:32px;height:32px;font-size:18px}#config .cg-seg span{padding:6px 14px;font-size:13px}#config .cg-apply{right:22px;bottom:12px;padding:7px 26px;font-size:15px}}
 </style>
 <div id="menu" class="lobby">
     <div class="ls-stage" id="lobbyStage"></div>
@@ -8398,6 +8399,7 @@ function damage(e, amount, source) {
   if (e.remote || netBotRemote(e)) { NET.onLocalHit(e, amount, source); return; }   // online: quem leva o dano é o próprio jogador atingido
   if (gladBarrierOn()) return;   // barreira: ninguém leva dano
   if (source && source !== e && source.team !== undefined && source.team === e.team) return;   // sem fogo amigo
+  if (e.downed) { if (source && source !== e) kill(e, source, null); return; }   // caído: qualquer tiro finaliza
   if (e.ai && source && source !== e && source.alive) {   // bot reage a quem atirou nele, mesmo sem ver
     const ai = e.ai;
     if (!ai.target || !ai.target.alive || ai.target === source || Math.random() < 0.6) { ai.target = source; ai.react = Math.min(ai.react ?? 1, 0.3); }
@@ -8410,7 +8412,7 @@ function damage(e, amount, source) {
   const _hp0 = e.hp; e.hp = r.hp; e.inv.armor = r.armor;
   if (source && source !== e) source.dmgDealt = (source.dmgDealt || 0) + Math.max(0, Math.min(amount, _hp0 + (e.inv.armor || 0)));
   if (e.isPlayer) { damageFlash = Math.min(0.6, damageFlash + 0.25); if (source && source !== e) addDmgIndicator(source); }
-  if (e.hp <= 0) kill(e, source, null);
+  if (e.hp <= 0) { if (csOn() && GLAD.rd && !GLAD.rd.over && !e.downed) { csDown(e, source); return; } kill(e, source, null); }
 }
 
 // ===== Indicador direcional de dano: a cada tiro recebido surge um arco vermelho na borda da mira,
@@ -9865,7 +9867,7 @@ function updatePlayer(dt) {
     e.reloadT -= dt;
     if (e.reloadT <= 0) W.reload(e.inv);
   }
-  if (mouseFire && !gladBarrierOn() && e.state === 'ground' && e.reloadT <= 0 && e.fireCD <= 0 && !(e.drawT > 0.12)) {
+  if (mouseFire && !gladBarrierOn() && !e.downed && e.state === 'ground' && e.reloadT <= 0 && e.fireCD <= 0 && !(e.drawT > 0.12)) {
     const s = e.inv.slots[e.inv.active];
     if (s && s.type === 'sniper' && !scopeOn) { /* AWM: espera a luneta abrir para disparar */ }
     else if (s && s.mag > 0) {
@@ -10099,6 +10101,7 @@ function doorRoute(b, tx, tz) {
 }
 
 function updateBot(b, dt) {
+  if (b.downed) { csDownedBot(b, dt); return; }
   const ai = b.ai;
   ai.think -= dt;
   ai.wanderT -= dt;
@@ -11499,7 +11502,7 @@ function csBarrierMake() {   // uma barreira grande por time, com os 4 dentro
   });
 }
 function csSetupRound() {
-  const r = GLAD.rd;
+  const r = GLAD.rd; { const _b = document.getElementById('csBanner'); if (_b) _b.style.display = 'none'; const _m = document.getElementById('csDownMsg'); if (_m) _m.style.display = 'none'; }
   gladBarrierClear();
   for (const g of gloos) { try { if (g.mesh) scene.remove(g.mesh); if (g.chunks) g.chunks.forEach((m) => scene.remove(m)); } catch (_) {} }
   gloos.length = 0; glooAiming = false;
@@ -11508,7 +11511,7 @@ function csSetupRound() {
   entities.forEach((e, i) => {
     const [sx, sz] = sp[i] || sp[0];
     Object.assign(e, { x: sx, z: sz, y: world.heightAt(sx, sz), vy: 0, state: 'ground', onGround: true, chute: false, stance: 'stand',
-      sprinting: false, aiming: false, recoil: 0, fireCD: 0, reloadT: 0, alive: true, hp: e.hpMax || 100, stabT: 0 });
+      sprinting: false, aiming: false, recoil: 0, fireCD: 0, reloadT: 0, alive: true, hp: e.hpMax || 100, stabT: 0, downed: false, downT: 0, revT: 0 });
     e.ai = { think: Math.random(), target: null, wander: null, wanderT: 0, lootTarget: null };
     e.ch.root.visible = true; if (e.blob) e.blob.visible = true;
     e.yaw = Math.atan2(CS.cx - sx, CS.cz - sz);
@@ -11529,22 +11532,79 @@ function csRoundEnd(pWon) {
   r.winTeam = pWon ? 0 : 1;
   r.n++; r.over = true; r.t = 3.5; r.bar = 0; gladBarrierClear();
   { const g = pWon ? 2000 : 2800; r.coins += g; pushFeed('+' + g + ' moedas para a próxima rodada', '#ffd54a'); }
-  gladHud(); GLAD.banner.style.display = '';
-  if (pWon) {
-    const ls = [...'VITÓRIA'].map((c, i) => `<span style="animation-delay:${(0.3 + i * 0.06).toFixed(2)}s">${c}</span>`).join('');
-    GLAD.banner.innerHTML = `<div class="gb-pop"><div class="gb-glow"></div><div class="gb-bar"></div><div class="gb-t">${ls}<div class="sh">VITÓRIA</div></div></div><div class="gb-sc">${r.pw} × ${r.bw}</div>`;
-  } else {
-    GLAD.banner.innerHTML = 'VOCÊ PERDEU A RODADA' + `<br><span style="font-size:.55em;color:#fff">${r.pw} × ${r.bw}</span>`;
+  csBanner(pWon, r);
+}
+function csBanner(win, r) {
+  let b = document.getElementById('csBanner');
+  if (!b) {
+    b = document.createElement('div'); b.id = 'csBanner';
+    const st = document.createElement('style');
+    st.textContent = `#csBanner{position:fixed;left:0;right:0;top:14%;z-index:99991;pointer-events:none;text-align:center;display:none;font-family:Impact,'Arial Black',sans-serif}
+#csBanner .t{display:inline-block;font-size:clamp(46px,15vh,120px);line-height:1;letter-spacing:.06em;font-style:italic;animation:csbIn .55s cubic-bezier(.2,.9,.25,1) both}
+#csBanner.w .t{background:linear-gradient(180deg,#fff7b0 0%,#ffd21a 45%,#ff9a00 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 4px 0 #7a3d08) drop-shadow(0 0 18px rgba(255,200,40,.8))}
+#csBanner.l .t{background:linear-gradient(180deg,#ffd0d0 0%,#ff4b4b 50%,#b01212 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 4px 0 #4a0a0a) drop-shadow(0 0 16px rgba(255,60,60,.7))}
+#csBanner .s{margin-top:6px;font:900 clamp(18px,5vh,34px) Arial,sans-serif;color:#fff;text-shadow:0 2px 6px #000;animation:csbUp .4s ease-out .5s both}
+@keyframes csbIn{0%{transform:scale(2.6);opacity:0}100%{transform:scale(1);opacity:1}}
+@keyframes csbUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}`;
+    document.head.appendChild(st); document.body.appendChild(b);
   }
+  b.className = win ? 'w' : 'l'; b.style.display = 'block';
+  b.innerHTML = `<div class="t">${win ? 'VITÓRIA' : 'DERROTA'}</div><div class="s">${r.pw} × ${r.bw}</div>`;
+}
+const csStanding = (x) => x.alive && !x.downed;
+function csCheckEnd() {
+  const r = GLAD.rd; if (!r || r.over) return;
+  if (!entities.some((x) => csStanding(x) && x.team === 0)) csRoundEnd(false);
+  else if (!entities.some((x) => csStanding(x) && x.team === 1)) csRoundEnd(true);
+}
+function csDown(e, source) {   // caído: se arrasta esperando um aliado levantar; um tiro finaliza
+  e.downed = true; e.downT = 0; e.revT = 0; e.hp = 50; e.aiming = false; e.stance = 'prone'; e.sprinting = false; e.downBy = source || null;
+  pushFeed(source ? (source.isPlayer ? `Você derrubou ${e.name}` : `${source.name} derrubou ${e.name}`) : `${e.name} caiu`, e.isPlayer ? '#ff6b6b' : '#ffffff');
+  if (source && source.isPlayer) { try { hitMarker = 0.25; showKillEmblem(); playKillSound(); } catch (_) {} }
+  csCheckEnd();
+}
+function csRevive(e) { e.downed = false; e.downT = 0; e.revT = 0; e.hp = 50; e.stance = 'stand'; pushFeed(`${e.isPlayer ? 'Você foi' : e.name + ' foi'} reanimado`, '#7dff8a'); }
+function csDownedBot(b, dt) {
+  b.stance = 'prone'; b.aiming = false; b.sprinting = false;
+  const ally = entities.filter((x) => x !== b && x.team === b.team && csStanding(x)).sort((p, q) => Math.hypot(p.x - b.x, p.z - b.z) - Math.hypot(q.x - b.x, q.z - b.z))[0];
+  if (!ally) return;
+  const dx = ally.x - b.x, dz = ally.z - b.z, d = Math.hypot(dx, dz);
+  b.yaw = Math.atan2(dx, dz);
+  if (d > 2.5) { const st = Math.min(d, 0.9 * dt); b.x += dx / d * st; b.z += dz / d * st; b.y = world.heightAt(b.x, b.z); }
+}
+function csDownTick(dt) {   // sangramento, reanimação e HUD do caído
+  const r = GLAD.rd; if (!r) return;
+  if (r.over || r.bar > 0) { const _m = document.getElementById('csDownMsg'); if (_m) _m.style.display = 'none'; return; }
+  if (player && player.downed) { player.stance = 'prone'; player.sprinting = false; }
+  let pBar = -1;
+  for (const e of entities) {
+    if (!e.alive || !e.downed) continue;
+    e.downT += dt;
+    if (e.downT > 25) { kill(e, e.downBy, 'sangrou até morrer'); continue; }
+    const helpers = entities.filter((x) => x !== e && x.team === e.team && csStanding(x) && Math.hypot(x.x - e.x, x.z - e.z) < 2.2);
+    if (helpers.length) { e.revT += dt; if (helpers.some((x) => x === player)) pBar = e.revT / 3; if (e.revT >= 3) csRevive(e); }
+    else e.revT = Math.max(0, e.revT - dt * 2);
+  }
+  // aliados vivos vão ajudar quem caiu
+  for (const b of entities) {
+    if (b.isPlayer || !csStanding(b) || !b.ai) continue;
+    const dn = entities.find((x) => x.alive && x.downed && x.team === b.team);
+    if (dn && !(b.ai.target && b.ai.target.alive && b.ai.tVis)) { b.ai.wander = { x: dn.x, z: dn.z }; b.ai.wanderT = 1.5; }
+  }
+  let el = document.getElementById('csDownMsg');
+  if (!el) { el = document.createElement('div'); el.id = 'csDownMsg'; el.style.cssText = 'position:fixed;left:50%;top:62%;transform:translateX(-50%);z-index:60;pointer-events:none;text-align:center;font:900 clamp(13px,3vw,20px) Arial,sans-serif;color:#fff;text-shadow:0 2px 6px #000;display:none'; document.body.appendChild(el); }
+  if (player && player.downed) { el.style.display = 'block'; el.innerHTML = `VOCÊ CAIU<br><span style="font-size:.75em;color:#ffd33a">Espere um aliado te levantar · ${Math.max(0, Math.ceil(25 - player.downT))}s</span>`; }
+  else if (pBar >= 0) { el.style.display = 'block'; el.innerHTML = `REANIMANDO<div style="margin:6px auto 0;width:120px;height:8px;background:rgba(0,0,0,.6);border-radius:4px;overflow:hidden"><i style="display:block;height:100%;width:${Math.min(100, pBar * 100)}%;background:#7dff8a"></i></div>`; }
+  else el.style.display = 'none';
 }
 function csDeath(e) {
   const r = GLAD.rd; if (!r || r.over) return;
-  if (!entities.some((x) => x.alive && x.team === 0)) csRoundEnd(false);
-  else if (!entities.some((x) => x.alive && x.team === 1)) csRoundEnd(true);
+  csCheckEnd();
 }
 function csTick(dt) {
   const r = GLAD.rd; if (!r) return;
   gladBarrierTick(dt);
+  csDownTick(dt);
   if (!r.over && !matchOver && !(r.bar > 0)) {
     r.clk = (r.clk || 0) + dt;
     {   // safe fecha: espera 20 s, encolhe até 110 s
@@ -11561,7 +11621,7 @@ function csTick(dt) {
   if (!r.over || matchOver) return;
   r.t -= dt;
   if (r.t > 0) return;
-  if (r.pw >= 2 || r.bw >= 2 || r.n >= 3) { GLAD.banner.style.display = 'none'; gladBarrierClear(); endMatch(r.pw > r.bw, r.pw > r.bw ? 1 : 2); return; }
+  if (r.pw >= 2 || r.bw >= 2 || r.n >= 3) { { const _b = document.getElementById('csBanner'); if (_b) _b.style.display = 'none'; } gladBarrierClear(); endMatch(r.pw > r.bw, r.pw > r.bw ? 1 : 2); return; }
   csSetupRound();
 }
 
@@ -11957,7 +12017,7 @@ function update(dt) {
   world.noLim = !!waitPh || gladOn();
   if (gladOn()) { try { gladTick(dt); } catch (err) { console.warn('gladTick', err); } }
   else if (csOn()) { try { csTick(dt); } catch (err) { console.warn('csTick', err); } }
-  if (!csOn()) { const _c = document.getElementById('csScore'); if (_c) _c.style.display = 'none'; }
+  if (!csOn()) { const _c = document.getElementById('csScore'); if (_c) _c.style.display = 'none'; const _b = document.getElementById('csBanner'); if (_b) _b.style.display = 'none'; }
   else if (GLAD.hud) { GLAD.hud.style.display = 'none'; GLAD.banner.style.display = 'none'; if (GLAD.shopBtn) GLAD.shopBtn.style.display = 'none'; if (GLAD.barEl) GLAD.barEl.style.display = 'none'; }
   // Avião: anda pela rota, bots pulam em seus pontos e o resto sai no fim
   if (waitPh) { try { waitTick(dt); } catch (err) { console.warn('ilha', err); waitPh = null; } }
