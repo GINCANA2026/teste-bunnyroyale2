@@ -11463,7 +11463,7 @@ function csSpots() {   // time 0 (você + 3 aliados) numa ponta, time 1 na ponta
   CS.centers = [];
   for (let t = 0; t < 2; t++) {
     const c = csFreeSpot(a0 + t * Math.PI); CS.centers.push(c);
-    for (const [ox, oz] of [[-2.6, -1.8], [2.6, -1.8], [-2.6, 1.8], [2.6, 1.8]]) pts.push([c[0] + ox, c[1] + oz]);
+    for (const [ox, oz] of [[-3, 0], [-1, 0], [1, 0], [3, 0]]) pts.push([c[0] + ox, c[1] + oz]);
   }
   return pts;
 }
@@ -11488,14 +11488,14 @@ function csStart() {
   pushFeed('CONTRA SQUAD: 4 vs 4, melhor de 3 rodadas!', '#ffe08a');
 }
 function csBarrierMake() {   // uma barreira grande por time, com os 4 dentro
-  const HX = 7, HZ = 5, H = 3.6;
+  const HX = 4.7, HZ = 1.9, H = 3.6;
   CS.centers.forEach((c, t) => {
     const g = new THREE.BoxGeometry(HX * 2, H, HZ * 2), y = world.heightAt(c[0], c[1]);
     const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xff2a2a, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false }));
     m.position.set(c[0], y + H / 2 - 0.2, c[1]); m.renderOrder = 5;
     m.add(new THREE.LineSegments(new THREE.EdgesGeometry(g), new THREE.LineBasicMaterial({ color: 0xff8a3a })));
     scene.add(m); GLAD.bars.push(m);
-    entities.forEach((e) => { if (e.team === t) { e.bx = c[0]; e.bz = c[1]; e.bR = HX - 0.7; e.bRz = HZ - 0.7; } });
+    entities.forEach((e) => { if (e.team === t) { e.bx = c[0]; e.bz = c[1]; e.bR = HX - 0.7; e.bRz = HZ - 0.6; } });
   });
 }
 function csSetupRound() {
@@ -11512,8 +11512,8 @@ function csSetupRound() {
     e.ai = { think: Math.random(), target: null, wander: null, wanderT: 0, lootTarget: null };
     e.ch.root.visible = true; if (e.blob) e.blob.visible = true;
     e.yaw = Math.atan2(CS.cx - sx, CS.cz - sz);
-    gladLoadout(e);
-    if (i > 0) gladBotBuy(e);
+    if (r.winTeam !== e.team) { gladLoadout(e); if (i > 0) gladBotBuy(e); }   // quem ganhou a rodada mantém armas e equipamentos
+    else if (e.inv.active == null || !e.inv.slots[e.inv.active]) { const k = [0, 1, 2].find((q) => e.inv.slots[q]); e.inv.active = k === undefined ? 2 : k; }
   });
   yaw = entities[0].yaw; pitch = 0.1; glooCdT = 0;
   r.over = false; r.t = 0; r.clk = 0;
@@ -11526,6 +11526,7 @@ function csSetupRound() {
 function csRoundEnd(pWon) {
   const r = GLAD.rd; if (!r || r.over) return;
   if (pWon) r.pw++; else r.bw++;
+  r.winTeam = pWon ? 0 : 1;
   r.n++; r.over = true; r.t = 3.5; r.bar = 0; gladBarrierClear();
   { const g = pWon ? 2000 : 2800; r.coins += g; pushFeed('+' + g + ' moedas para a próxima rodada', '#ffd54a'); }
   gladHud(); GLAD.banner.style.display = '';
@@ -11571,19 +11572,19 @@ function csHud() {
   h = document.createElement('div'); h.id = 'csScore';
   h.innerHTML = `<div class="cs-segs cs-a">${seg('a')+seg('a')+seg('a')+seg('a')}</div><div class="cs-box cs-ba"><b>0</b></div><div class="cs-mid"><div class="cs-t">00:00</div><div class="cs-o">Objetivo: <em>2</em></div></div><div class="cs-box cs-bb"><b>0</b></div><div class="cs-segs cs-b">${seg('b')+seg('b')+seg('b')+seg('b')}</div>`;
   const st = document.createElement('style');
-  st.textContent = `#csScore{position:fixed;top:calc(4px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:9;display:flex;align-items:stretch;pointer-events:none;font-family:Impact,'Arial Narrow',Arial,sans-serif;filter:drop-shadow(0 2px 4px rgba(0,0,0,.5))}
-#csScore .cs-segs{display:flex;gap:3px;align-items:center;padding:0 3px;background:rgba(10,14,24,.55)}
-#csScore .cs-segs i{display:block;width:clamp(26px,6.5vw,52px);height:clamp(14px,3vw,20px);transform:skewX(-20deg);transition:opacity .25s,filter .25s}
+  st.textContent = `#csScore{position:fixed;top:calc(2px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:9;display:flex;align-items:stretch;pointer-events:none;font-family:Impact,'Arial Narrow',Arial,sans-serif;filter:drop-shadow(0 2px 4px rgba(0,0,0,.5))}
+#csScore .cs-segs{display:flex;gap:2px;align-items:center;padding:0 2px;background:rgba(10,14,24,.55)}
+#csScore .cs-segs i{display:block;width:clamp(15px,3.2vw,28px);height:clamp(8px,1.7vw,12px);transform:skewX(-20deg);transition:opacity .25s,filter .25s}
 #csScore .cs-segs i.a{background:linear-gradient(180deg,#58b7ff,#1f78d8)}
 #csScore .cs-segs i.b{background:linear-gradient(180deg,#ffa347,#e96f12)}
 #csScore .cs-segs i.dead{opacity:.22;filter:grayscale(1)}
-#csScore .cs-box{width:clamp(34px,7.5vw,50px);display:flex;align-items:center;justify-content:center;color:#fff}
-#csScore .cs-box b{font-weight:400;font-size:clamp(24px,5.5vw,34px);line-height:1;text-shadow:0 2px 0 rgba(0,0,0,.35)}
+#csScore .cs-box{width:clamp(22px,4.2vw,32px);display:flex;align-items:center;justify-content:center;color:#fff}
+#csScore .cs-box b{font-weight:400;font-size:clamp(15px,3.3vw,21px);line-height:1;text-shadow:0 2px 0 rgba(0,0,0,.35)}
 #csScore .cs-ba{background:linear-gradient(180deg,#4fb2ff,#1b74d2);clip-path:polygon(0 0,100% 0,86% 100%,0 100%);padding-right:6px}
 #csScore .cs-bb{background:linear-gradient(180deg,#ff9a3a,#e8650a);clip-path:polygon(14% 0,100% 0,100% 100%,0 100%);padding-left:6px}
-#csScore .cs-mid{min-width:clamp(92px,20vw,140px);display:flex;flex-direction:column;align-items:center;justify-content:center;background:linear-gradient(180deg,rgba(18,40,72,.92),rgba(14,30,56,.85));padding:2px 10px 3px}
-#csScore .cs-t{font-size:clamp(20px,4.6vw,30px);line-height:1;color:#fff;letter-spacing:1px}
-#csScore .cs-o{font:900 clamp(10px,2.2vw,13px) Arial,sans-serif;color:#fff;margin-top:2px;text-shadow:0 1px 2px #000;white-space:nowrap}
+#csScore .cs-mid{min-width:clamp(62px,11vw,88px);display:flex;flex-direction:column;align-items:center;justify-content:center;background:linear-gradient(180deg,rgba(18,40,72,.92),rgba(14,30,56,.85));padding:1px 6px 2px}
+#csScore .cs-t{font-size:clamp(13px,2.8vw,19px);line-height:1;color:#fff;letter-spacing:1px}
+#csScore .cs-o{font:900 clamp(8px,1.4vw,10px) Arial,sans-serif;color:#fff;margin-top:2px;text-shadow:0 1px 2px #000;white-space:nowrap}
 #csScore .cs-o em{font-style:normal;color:#ffd33a}`;
   document.head.appendChild(st); document.body.appendChild(h);
   return h;
@@ -12298,7 +12299,7 @@ function drawHUD() {
   setText('zone', gameMode === 'contrasquad' ? (zs.shrinking ? `Safe fechando · ${fmtTime(zs.countdown)}` : zs.phase >= 1 ? 'Safe final' : `Safe fecha em ${fmtTime(zs.countdown)}`) : gameMode === 'gladiadores' ? 'Gladiadores · arena' : !(MODES[gameMode] || MODES.classico).zone ? 'Treino · sem zona' : zs.shrinking
     ? `Zona encolhendo · ${fmtTime(zs.countdown)}`
     : (zs.phase >= world.zone.phases.length ? 'Zona final' : `Zona fecha em ${fmtTime(zs.countdown)}`));
-  { const tl = $('topLeft'); if (tl) { const sh = gameMode === 'ranqueado' || gameMode === 'classico'; if (tl._s !== sh) { tl._s = sh; tl.style.display = sh ? '' : 'none'; } } }
+  { const sh = gameMode === 'ranqueado' || gameMode === 'classico'; if (document.body._ns !== !sh) { document.body._ns = !sh; document.body.classList.toggle('nostat', !sh); if (!document.getElementById('nostatCss')) { const st = document.createElement('style'); st.id = 'nostatCss'; st.textContent = 'body.nostat #topLeft .st-alive,body.nostat #topLeft .st-kills>small,body.nostat #topLeft .st-kills>span{display:none !important}body.nostat #topLeft{box-shadow:none !important;background:none !important}body.nostat #topLeft .st-kills{background:none !important;padding:0 !important}body.nostat #topLeft #gear{margin:4px 6px 0 0 !important;display:flex}'; document.head.appendChild(st); } } }
   { const zb = $('zoneBox'); if (zb) { const hide = !!waitPh || gameMode === 'gladiadores'; if (zb._h !== hide) { zb._h = hide; zb.style.display = hide ? 'none' : ''; } } }   // some só na Ilha de Espera; na partida aparece normal
   { const hm = player.hpMax || 100; setSty('hpFill', 'width', `${(clamp(player.hp, 0, hm) / hm * 100).toFixed(1)}%`); setText('hpText', Math.ceil(clamp(player.hp, 0, hm)) + '/' + hm); }
   { const lo = player.hp < 30, bl = $('bottomLeft'); if (bl._lo !== lo) { bl._lo = lo; bl.classList.toggle('low', lo); } }
