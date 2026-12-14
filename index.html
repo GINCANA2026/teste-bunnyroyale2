@@ -11625,7 +11625,7 @@ function csNetSpawn(m, me) {   // Contra Squad online: meu time entra do meu lad
   for (const b of bots) { if (b.ch) scene.remove(b.ch.root); if (b.sprite) scene.remove(b.sprite); }   // sobra: sai da cena
   entities.length = 0; entities.push(...t0, ...t1);
   m.bots = new Map();   // bots do Contra Squad são locais de cada jogador (não sincronizados)
-  attach(m);
+  window.__NET.attach(m);
   pushFeed('Contra Squad online: ' + (m.remotes.size + 1) + ' jogadores', '#7dff8a');
 }
 function csBarrierMake() {   // uma barreira grande por time, com os 4 dentro
@@ -18544,6 +18544,7 @@ background:linear-gradient(110deg,#6a2be0,#9b5cff 50%,#c08bff);box-shadow:0 0 22
     waitPh.joined = entities.length;
   };
   const STS = ['plane', 'drop', 'ground'], STK = ['stand', 'crouch', 'prone'];
+  N.attach = (m) => attach(m);   // usado por csNetSpawn (fora deste módulo)
   function attach(m) {
     const base = 'matches/' + m.mid, fb = N.fb;
     m.unsubs.push(fb.onChild(base + '/p', {
